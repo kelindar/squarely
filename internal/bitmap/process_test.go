@@ -21,10 +21,11 @@ func TestProcess(t *testing.T) {
 
 	// 2. Create a dummy generation image 256x256
 	genImg := image.NewRGBA(image.Rect(0, 0, 256, 256))
-	// Fill with white background
+	// Fill with neon pink background
+	pink := color.RGBA{R: 255, G: 70, B: 162, A: 255}
 	for y := 0; y < 256; y++ {
 		for x := 0; x < 256; x++ {
-			genImg.Set(x, y, color.White)
+			genImg.Set(x, y, pink)
 		}
 	}
 	// Draw a black square in middle

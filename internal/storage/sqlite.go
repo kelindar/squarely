@@ -37,7 +37,7 @@ func NewStore(dataDir string) (*Store, error) {
 		return nil, fmt.Errorf("failed opening sqlite: %w", err)
 	}
 
-	// Create table
+	// Create tables
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS generations (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,15 +48,25 @@ func NewStore(dataDir string) (*Store, error) {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			width INTEGER DEFAULT 0,
 			height INTEGER DEFAULT 0
-		)
+		);
+
+		CREATE TABLE IF NOT EXISTS settings (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create table: %w", err)
+		return nil, fmt.Errorf("failed to create tables: %w", err)
 	}
 
 	// Try migrating old tables (errors ignored if columns exist)
 	db.Exec(`ALTER TABLE generations ADD COLUMN width INTEGER DEFAULT 0`)
 	db.Exec(`ALTER TABLE generations ADD COLUMN height INTEGER DEFAULT 0`)
+
+	// Ensure default settings exist
+	db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('prompt', 'Vintage retro pixel-art sprite. Clean pixel art style, high contrast, solid neon pink (#FF46A2) background.')`)
+	db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('model', 'gemini-3.0-pro')`)
+	db.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('api_key', '')`)
 
 	return &Store{db: db, dataDir: dataDir}, nil
 }
@@ -153,5 +163,23 @@ func (s *Store) GetGeneration(id int) (Generation, error) {
 
 func (s *Store) DeleteGeneration(id int) error {
 	_, err := s.db.Exec(`DELETE FROM generations WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) GetSetting(key string) string {
+	var val string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&val)
+	if err != nil {
+		return ""
+	}
+	return val
+}
+
+func (s *Store) SaveSetting(key, value string) error {
+	_, err := s.db.Exec(`
+		INSERT INTO settings (key, value) 
+		VALUES (?, ?) 
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value
+	`, key, value)
 	return err
 }

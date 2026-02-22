@@ -3,7 +3,6 @@ package imagen
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"google.golang.org/genai"
 )
@@ -13,15 +12,22 @@ type Client struct {
 	model string
 }
 
-func NewClient() (*Client, error) {
+func NewClient(apiKey, model string) (*Client, error) {
 	ctx := context.Background()
-	// Automatically picks up GEMINI_API_KEY from environment
-	api, err := genai.NewClient(ctx, nil)
+
+	// Create client with explicit config if key provided
+	var api *genai.Client
+	var err error
+	if apiKey != "" {
+		api, err = genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
+	} else {
+		api, err = genai.NewClient(ctx, nil) // Fallback to env
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("failed to create genai client: %w", err)
 	}
 
-	model := os.Getenv("GEMINI_MODEL")
 	if model == "" {
 		model = "gemini-3.0-pro" // Nano Banana Pro built on this
 	}
@@ -33,7 +39,7 @@ func NewClient() (*Client, error) {
 }
 
 // Generate an image given an optional reference image and a text prompt.
-func (c *Client) Generate(ctx context.Context, prompt string, refImage *genai.Part) ([]byte, error) {
+func (c *Client) Generate(ctx context.Context, prompt string, systemPrompt string, refImage *genai.Part) ([]byte, error) {
 	// If a reference image is provided, use gemini-2.5-flash to describe it first
 	var description string
 	if refImage != nil {
@@ -41,8 +47,8 @@ func (c *Client) Generate(ctx context.Context, prompt string, refImage *genai.Pa
 			genai.NewPartFromText("Describe this image in extreme, highly specific visual detail. Focus on the exact colors, subject matter, shape, state (e.g. dead, alive, broken), and structure so an image generator can recreate it perfectly."),
 			refImage,
 		}
-		
-		descRes, err := c.api.Models.GenerateContent(ctx, "gemini-2.5-flash", []*genai.Content{{Role: "user", Parts: descParts}}, nil)
+
+		descRes, err := c.api.Models.GenerateContent(ctx, "gemini-3.1-pro-preview", []*genai.Content{{Role: "user", Parts: descParts}}, nil)
 		if err == nil && len(descRes.Candidates) > 0 && len(descRes.Candidates[0].Content.Parts) > 0 {
 			description = descRes.Candidates[0].Content.Parts[0].Text
 		} else {
@@ -54,20 +60,44 @@ func (c *Client) Generate(ctx context.Context, prompt string, refImage *genai.Pa
 		c.model = "imagen-4.0-ultra-generate-001" // Fallback to a real image model
 	}
 
-	promptText := fmt.Sprintf(
-		"Vintage MMORPG pixel-art sprite for Ultima Online. Isometric perspective, clean pixel art style, high contrast, black background. Subject: %s.",
-		prompt,
-	)
+	// Combine the user's configuration system prompt with the item prompt
+	promptText := fmt.Sprintf("%s Subject: %s.", systemPrompt, prompt)
 
 	if description != "" {
 		promptText += fmt.Sprintf(" The subject must perfectly match this description: %s", description)
+	}
+
+	// Dynamic model handling: Img2Img for "gemini-*" vs Text2Image for "imagen-*"
+	if len(c.model) > 7 && c.model[:7] == "gemini-" {
+		// Use Multimodal GenerateContent for Img2Img parsing InlineData
+		var parts []*genai.Part
+		parts = append(parts, genai.NewPartFromText(promptText))
+		if refImage != nil {
+			parts = append(parts, refImage)
+		}
+		
+		res, err := c.api.Models.GenerateContent(ctx, c.model, []*genai.Content{{Role: "user", Parts: parts}}, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed generating content with %s: %w", c.model, err)
+		}
+		
+		if len(res.Candidates) > 0 {
+			for _, part := range res.Candidates[0].Content.Parts {
+				// Some experimental Gemini models output images directly
+				if part.InlineData != nil && len(part.InlineData.Data) > 0 {
+					return part.InlineData.Data, nil
+				}
+			}
+		}
+		
+		return nil, fmt.Errorf("model %s did not return image bytes (only text). Please use an Imagen model for generation", c.model)
 	}
 
 	// Since we are using an Imagen model, it only accepts text prompts via GenerateImages
 	res, err := c.api.Models.GenerateImages(ctx, c.model, promptText, &genai.GenerateImagesConfig{
 		NumberOfImages: 1,
 		OutputMIMEType: "image/png",
-		AspectRatio: "1:1",
+		AspectRatio:    "1:1",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate images: %w", err)

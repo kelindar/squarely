@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 	})
+	mux.HandleFunc("/settings", s.handleSettings)
 	mux.HandleFunc("/generation/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
 			s.handleDelete(w, r)
@@ -117,7 +118,11 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) error {
 
 	projection := r.FormValue("projection")
 	if projection != "" && projection != "none" {
-		prompt = prompt + " in " + projection + " projection"
+		if projection == "icon" {
+			prompt = prompt + ", flat 2D icon on a solid white background, no drop shadows, no frame"
+		} else {
+			prompt = prompt + " in " + projection + " projection"
+		}
 	}
 
 	file, _, err := r.FormFile("reference")
@@ -169,12 +174,58 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		settings := map[string]string{
+			"prompt":  s.store.GetSetting("prompt"),
+			"model":   s.store.GetSetting("model"),
+			"api_key": s.store.GetSetting("api_key"),
+		}
+		templ.Handler(templates.SettingsModal(settings)).ServeHTTP(w, r)
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+
+		oldKey := s.store.GetSetting("api_key")
+		oldModel := s.store.GetSetting("model")
+
+		newKey := r.FormValue("api_key")
+		newModel := r.FormValue("model")
+		newPrompt := r.FormValue("prompt")
+
+		s.store.SaveSetting("api_key", newKey)
+		s.store.SaveSetting("model", newModel)
+		s.store.SaveSetting("prompt", newPrompt)
+
+		// Reinitialize AI client if key or model changed
+		if oldKey != newKey || oldModel != newModel {
+			ai, err := imagen.NewClient(newKey, newModel)
+			if err == nil {
+				s.ai = ai
+			} else {
+				log.Printf("Failed to reinit AI client: %v", err)
+			}
+		}
+
+		// Close modal and show success toast
+		w.Header().Set("HX-Trigger", "close-modal")
+		templates.ToastMessage("Settings Saved", "Your configuration has been updated.", "success").Render(r.Context(), w)
+	}
+}
+
 func (s *Server) runGenerationPipeline(w http.ResponseWriter, r *http.Request, prompt string, refFile string, refBytes []byte, targetW, targetH int, palette string) error {
 	// Make GenAI Part from RefImage
 	refPart := genai.NewPartFromBytes(refBytes, "image/png")
 	
+	systemPrompt := s.store.GetSetting("prompt")
+
 	// 1. Ask Gemini Nano Banana Pro to generate image!
-	genBytes, err := s.ai.Generate(r.Context(), prompt, refPart)
+	genBytes, err := s.ai.Generate(r.Context(), prompt, systemPrompt, refPart)
 	if err != nil {
 		return fmt.Errorf("ai generation failed: %w", err)
 	}
@@ -233,7 +284,7 @@ func (s *Server) runGenerationPipeline(w http.ResponseWriter, r *http.Request, p
 
 	w.Header().Set("Content-Type", "text/html")
 	templates.GenerationCard(gen).Render(r.Context(), w)
-	templates.ToastSuccess().Render(r.Context(), w)
+	templates.ToastMessage("Generation Complete", "Your new pixel art sprite is ready!", "success").Render(r.Context(), w)
 
 	return nil
 }

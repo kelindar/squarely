@@ -85,7 +85,12 @@ func (a *App) startup(ctx context.Context) {
 	a.store = store
 
 	// Initialize Gemini Client (non-fatal)
-	ai, err := imagen.NewClient()
+	apiKey := store.GetSetting("api_key")
+	if apiKey == "" {
+		apiKey = os.Getenv("GEMINI_API_KEY") // fallback
+	}
+	model := store.GetSetting("model")
+	ai, err := imagen.NewClient(apiKey, model)
 	if err != nil {
 		log.Printf("Warning: failed to init gemini client: %v", err)
 		ai = nil
