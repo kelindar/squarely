@@ -81,16 +81,8 @@ templ Layout(title string) {
 			document.addEventListener("DOMContentLoaded", () => lucide.createIcons());
 		</script>
 	</head>
-	<body class="min-h-screen flex flex-col font-sans antialiased" hx-on:htmx:afterSettle="lucide.createIcons()">
-		<header class="border-b bg-card p-4">
-			<div class="container mx-auto flex items-center justify-between">
-				<h1 class="text-3xl font-heading text-primary tracking-wider flex items-center gap-2">
-					<i data-lucide="swords" class="w-6 h-6"></i> Pixel Art Generator
-				</h1>
-			</div>
-		</header>
-		
-		<main class="flex-grow container mx-auto p-4 lg:p-8 flex flex-col lg:flex-row gap-8">
+	<body class="h-screen w-full flex font-sans antialiased overflow-hidden" hx-on:htmx:afterSettle="lucide.createIcons()">
+		<main class="flex w-full h-full">
 			{ children... }
 		</main>
 		<!-- Toast Container -->
@@ -113,17 +105,14 @@ templ ToastSuccess() {
 templ Index(generations []storage.Generation) {
 	@Layout("Pixel Art Generator") {
 		<!-- Left Column: Generation Form -->
-		<aside class="w-full lg:w-1/3 flex flex-col gap-6">
-			@card.Card(card.Props{Class: "border-border bg-card"}) {
-				@card.Header() {
-					@card.Title() { 
-						<span class="text-2xl font-heading tracking-wide">Generate Sprite</span>
-					}
-					@card.Description() { 
-						<span>Upload a reference sprite and prompt Nano Banana Pro.</span>
-					}
-				}
-				@card.Content() {
+		<aside class="w-80 xl:w-96 flex-shrink-0 flex flex-col border-r border-border bg-card h-full overflow-y-auto relative z-10 shadow-xl">
+			<div class="p-6 pb-2 sticky top-0 bg-card z-20">
+				<h1 class="text-3xl font-heading text-primary tracking-wider flex items-center gap-2 mb-2">
+					<i data-lucide="swords" class="w-6 h-6"></i> Pixel Art
+				</h1>
+				<p class="text-sm text-muted-foreground mb-6">Upload a reference sprite and prompt Nano Banana Pro.</p>
+			</div>
+			<div class="px-6 pb-6">
 					<form 
 						id="generate-form"
 						hx-post="/generate" 
@@ -150,7 +139,7 @@ templ Index(generations []storage.Generation) {
 										Attributes: templ.Attributes{"onclick": "selectImage()"},
 									}) {
 										<i data-lucide="image" class="w-4 h-4 mr-2"></i>
-										<span>Browse Native...</span>
+										<span>Select Image</span>
 									}
 									<div id="preview-container" class="hidden h-12 w-12 bg-black/40 background-pattern border border-border rounded items-center justify-center p-1">
 										<img id="reference-preview" class="max-w-full max-h-full pixelated drop-shadow-lg" />
@@ -253,15 +242,14 @@ templ Index(generations []storage.Generation) {
 						}
 						</fieldset>
 					</form>
-				}
-			}
+			</div>
 		</aside>
 
 		<!-- Right Column: Generation History -->
-		<section class="w-full lg:w-2/3 flex flex-col gap-4">
-			<h2 class="text-3xl font-heading text-primary tracking-wider">Recent Generations</h2>
+		<section class="flex-grow flex flex-col p-6 xl:p-8 h-full overflow-y-auto bg-background/50">
+			<h2 class="text-3xl font-heading text-primary tracking-wider mb-6">Recent Generations</h2>
 			
-			<div id="generations-grid" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+			<div id="generations-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
 				for _, gen := range generations {
 					@GenerationCard(gen)
 				}
