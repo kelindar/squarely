@@ -143,15 +143,42 @@ templ Index(generations []storage.Generation) {
 							<div class="flex flex-col gap-2">
 								<input type="hidden" id="reference_id" name="reference_id" value="" />
 								<div id="reuse-indicator" class="hidden text-xs text-primary bg-primary/10 border border-primary/20 p-2 rounded"></div>
-								<input 
-									type="file" 
-									id="reference" 
-									name="reference" 
-									accept="image/png" 
-									class="flex h-10 w-full rounded-md border border-border bg-muted px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-								/>
+								<div class="flex items-center gap-4">
+									@button.Button(button.Props{
+										Type: "button",
+										Variant: "secondary",
+										Attributes: templ.Attributes{"onclick": "selectImage()"},
+									}) {
+										<i data-lucide="image" class="w-4 h-4 mr-2"></i>
+										<span>Browse Native...</span>
+									}
+									<div id="preview-container" class="hidden h-12 w-12 bg-black/40 background-pattern border border-border rounded items-center justify-center p-1">
+										<img id="reference-preview" class="max-w-full max-h-full pixelated drop-shadow-lg" />
+									</div>
+									<span id="reference-name" class="text-sm text-muted-foreground">No image selected</span>
+								</div>
 							</div>
 						</div>
+						
+						<script>
+							async function selectImage() {
+								try {
+									const filename = await window.go.main.App.SelectReferenceImage();
+									if (filename) {
+										document.getElementById('reference_id').value = filename;
+										document.getElementById('reference-name').innerText = "Selected";
+										
+										const preview = document.getElementById('reference-preview');
+										preview.src = "/images/" + filename;
+										document.getElementById('preview-container').classList.remove('hidden');
+										document.getElementById('preview-container').classList.add('flex');
+										document.getElementById('reuse-indicator').classList.add('hidden');
+									}
+								} catch (e) {
+									console.error("Failed to select image:", e);
+								}
+							}
+						</script>
 						
 						<div class="flex gap-4">
 							<div class="space-y-2 flex-1">

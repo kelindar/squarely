@@ -1,0 +1,20 @@
+{
+    "$schema": "https://wails.io/schemas/config.v2.json",
+    "name": "Squarely",
+    "outputfilename": "squarely",
+    "frontend:install": "",
+    "frontend:build": "",
+    "frontend:dev:watcher": "",
+    "frontend:dev:serverUrl": "",
+    "wailsjsdir": "./frontend",
+    "author": {
+        "name": "kelindar"
+    },
+    "info": {
+        "companyName": "kelindar",
+        "productName": "Squarely",
+        "productVersion": "1.0.0",
+        "copyright": "Copyright 2026",
+        "comments": "Pixel Art Generator"
+    }
+}

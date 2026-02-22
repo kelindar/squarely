@@ -3,3 +3,5 @@ data/
 *.exe
 target/
 *.log
+build/
+term.bat

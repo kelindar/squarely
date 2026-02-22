@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/png"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"os"
@@ -39,7 +40,9 @@ func New(store *storage.Store, ai *imagen.Client, snapper *bitmap.Snapper, dataD
 	}
 }
 
-func (s *Server) Start(addr string) error {
+// Handler returns the HTTP handler with all routes configured.
+// This can be used directly as the Wails AssetServer handler.
+func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	// Add MIME type for Windows issues
@@ -47,7 +50,7 @@ func (s *Server) Start(addr string) error {
 
 	// Static assets (images, templui js)
 	mux.Handle("/images/", http.StripPrefix("/images/", http.FileServer(http.Dir(filepath.Join(s.dataDir, "images")))))
-	
+
 	// Assume templui JS is copied to assets/js in the root
 	mux.Handle("/assets/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, ".js") {
@@ -62,7 +65,7 @@ func (s *Server) Start(addr string) error {
 	mux.HandleFunc("/generate", func(w http.ResponseWriter, r *http.Request) {
 		err := s.handleGenerate(w, r)
 		if err != nil {
-			fmt.Printf("Error generating image: %v\n", err)
+			log.Printf("Error generating image: %v\n", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 	})
@@ -74,8 +77,12 @@ func (s *Server) Start(addr string) error {
 		}
 	})
 
+	return mux
+}
+
+func (s *Server) Start(addr string) error {
 	fmt.Printf("Starting server on http://localhost%s\n", addr)
-	return http.ListenAndServe(addr, mux)
+	return http.ListenAndServe(addr, s.Handler())
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {

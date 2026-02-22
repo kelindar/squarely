@@ -1,64 +1,52 @@
 package main
 
 import (
-	"context"
-	"fmt"
 	"log"
 	"os"
 
-	"github.com/joho/godotenv"
-
-	"github.com/kelindar/squarely/internal/bitmap"
-	"github.com/kelindar/squarely/internal/imagen"
-	"github.com/kelindar/squarely/internal/server"
-	"github.com/kelindar/squarely/internal/storage"
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
 func main() {
-	// Attempt to load .env if present
-	_ = godotenv.Load()
-
-	ctx := context.Background()
-
-	// Ensure data directory exists
-	dataDir := os.Getenv("DATA_DIR")
-	if dataDir == "" {
-		dataDir = "./data"
+	// Log to file since GUI apps have no console
+	f, err := os.OpenFile("squarely.log", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err == nil {
+		defer f.Close()
+		log.SetOutput(f)
 	}
-	os.MkdirAll(dataDir, 0755)
 
-	// Initialize Storage
-	store, err := storage.NewStore(dataDir)
+	log.Println("Starting Squarely...")
+
+	app := NewApp()
+
+	log.Println("App created, launching Wails...")
+
+	err = wails.Run(&options.App{
+		Title:     "Squarely — Pixel Art Generator",
+		Width:     1280,
+		Height:    800,
+		MinWidth:  900,
+		MinHeight: 600,
+		AssetServer: &assetserver.Options{
+			Handler: app.Handler(),
+		},
+		OnStartup:  app.startup,
+		OnShutdown: app.shutdown,
+		Bind: []interface{}{
+			app,
+		},
+		Windows: &windows.Options{
+			WebviewIsTransparent: false,
+			WindowIsTranslucent:  false,
+			Theme:                windows.Dark,
+		},
+	})
 	if err != nil {
-		log.Fatalf("failed to init storage: %v", err)
-	}
-	defer store.Close()
-
-	// Initialize Gemini Client
-	ai, err := imagen.NewClient()
-	if err != nil {
-		log.Fatalf("failed to init gemini client: %v", err)
+		log.Fatalf("Wails error: %v", err)
 	}
 
-	// Initialize SpriteFusion Snapper
-	snapper, err := bitmap.NewSnapper(ctx)
-	if err != nil {
-		log.Printf("Warning: failed to init wazero snapper: %v. Generation will skip snapping.", err)
-		snapper = nil
-	} else {
-		defer snapper.Close(ctx)
-	}
-
-	// Initialize Web Server
-	srv := server.New(store, ai, snapper, dataDir)
-	
-	addr := os.Getenv("ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
-
-	fmt.Println("Starting Ultima Art Generator...")
-	if err := srv.Start(addr); err != nil {
-		log.Fatalf("server died: %v", err)
-	}
+	log.Println("Wails.Run returned without error")
 }
