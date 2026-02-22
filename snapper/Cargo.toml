@@ -1,0 +1,15 @@
+[package]
+name = "spritefusion-pixel-snapper"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+image = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
+rand = { version = "0.8", features = ["small_rng"] }
+rand_distr = "0.4"
+rand_chacha = "0.3"
+getrandom = { version = "0.2", features = ["custom"] }

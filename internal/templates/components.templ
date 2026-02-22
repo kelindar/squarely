@@ -1,0 +1,309 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/kelindar/squarely/internal/storage"
+	"github.com/kelindar/squarely/internal/templates/components/button"
+	"github.com/kelindar/squarely/internal/templates/components/card"
+	"github.com/kelindar/squarely/internal/templates/components/input"
+	"github.com/kelindar/squarely/internal/templates/components/label"
+	"github.com/kelindar/squarely/internal/templates/components/toast"
+)
+
+templ Layout(title string) {
+	<!DOCTYPE html>
+	<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<title>{ title }</title>
+		
+		<!-- Fonts & Icons -->
+		<link rel="preconnect" href="https://fonts.googleapis.com">
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+		<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet">
+		<script src="https://unpkg.com/lucide@latest"></script>
+		
+		<!-- HTMX -->
+		<script src="https://unpkg.com/htmx.org@1.9.10"></script>
+		
+		<!-- Tailwind CSS via CDN -->
+		<script src="https://cdn.tailwindcss.com"></script>
+		<script>
+			tailwind.config = {
+				darkMode: ['class', '[data-theme="dark"]'],
+				theme: { extend: {
+					fontFamily: {
+						sans: ['Nunito', 'sans-serif'],
+						heading: ['Bebas Neue', 'sans-serif'],
+					},
+					colors: {
+						primary: { DEFAULT: '#f59e0b', foreground: '#1e293b' },
+						secondary: { DEFAULT: '#334155', foreground: '#f8fafc' },
+						destructive: { DEFAULT: '#ef4444', foreground: '#f8fafc' },
+						muted: { DEFAULT: '#1e293b', foreground: '#94a3b8' },
+						accent: { DEFAULT: '#1e293b', foreground: '#f8fafc' },
+						background: '#020617',
+						foreground: '#f8fafc',
+						card: { DEFAULT: '#0f172a', foreground: '#f8fafc' },
+						border: '#1e293b',
+						ring: '#f59e0b',
+					}
+				} }
+			}
+		</script>
+		<style type="text/tailwindcss">
+			@layer base {
+				* { @apply border-border; }
+				body { @apply bg-background text-foreground; }
+			}
+			/* Pixel art rendering crispness */
+			img.pixelated {
+				image-rendering: pixelated;
+				image-rendering: -moz-crisp-edges;
+				image-rendering: crisp-edges;
+			}
+		</style>
+
+		<!-- TemplUI scripts -->
+		@toast.Script()
+
+		<script>
+			function reuseGeneration(prompt, refImage) {
+				document.getElementById('prompt').value = prompt;
+				document.getElementById('reference_id').value = refImage;
+				const indicator = document.getElementById('reuse-indicator');
+				indicator.classList.remove('hidden');
+				indicator.innerText = 'Reusing previous reference: ' + refImage + '. Upload a new file below to override.';
+				document.getElementById('reference').value = '';
+				window.scrollTo({top: 0, behavior: 'smooth'});
+			}
+			document.addEventListener("DOMContentLoaded", () => lucide.createIcons());
+		</script>
+	</head>
+	<body class="min-h-screen flex flex-col font-sans antialiased" hx-on:htmx:afterSettle="lucide.createIcons()">
+		<header class="border-b bg-card p-4">
+			<div class="container mx-auto flex items-center justify-between">
+				<h1 class="text-3xl font-heading text-primary tracking-wider flex items-center gap-2">
+					<i data-lucide="swords" class="w-6 h-6"></i> Pixel Art Generator
+				</h1>
+			</div>
+		</header>
+		
+		<main class="flex-grow container mx-auto p-4 lg:p-8 flex flex-col lg:flex-row gap-8">
+			{ children... }
+		</main>
+		<!-- Toast Container -->
+		<div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+	</body>
+	</html>
+}
+
+templ ToastSuccess() {
+	<div hx-swap-oob="beforeend:#toast-container">
+		@toast.Toast(toast.Props{
+			Title: "Generation Complete",
+			Description: "Your new Ultima Online sprite is ready!",
+			Variant: toast.VariantSuccess,
+			Duration: 5000,
+		})
+	</div>
+}
+
+templ Index(generations []storage.Generation) {
+	@Layout("Pixel Art Generator") {
+		<!-- Left Column: Generation Form -->
+		<aside class="w-full lg:w-1/3 flex flex-col gap-6">
+			@card.Card(card.Props{Class: "border-border bg-card"}) {
+				@card.Header() {
+					@card.Title() { 
+						<span class="text-2xl font-heading tracking-wide">Generate Sprite</span>
+					}
+					@card.Description() { 
+						<span>Upload a reference sprite and prompt Nano Banana Pro.</span>
+					}
+				}
+				@card.Content() {
+					<form 
+						id="generate-form"
+						hx-post="/generate" 
+						hx-encoding="multipart/form-data" 
+						hx-target="#generations-grid" 
+						hx-swap="afterbegin"
+						hx-disabled-elt="fieldset"
+						class="space-y-4"
+						hx-on::before-request="document.getElementById('gen-btn-text').innerText = 'Generating...'"
+						hx-on::after-request="document.getElementById('gen-btn-text').innerText = 'Generate'; this.reset()"
+					>
+						<fieldset class="space-y-4 disabled:opacity-50">
+						<div class="space-y-2">
+							@label.Label(label.Props{For: "reference"}) { 
+								<span>Reference Image (.png)</span>
+							}
+							<div class="flex flex-col gap-2">
+								<input type="hidden" id="reference_id" name="reference_id" value="" />
+								<div id="reuse-indicator" class="hidden text-xs text-primary bg-primary/10 border border-primary/20 p-2 rounded"></div>
+								<input 
+									type="file" 
+									id="reference" 
+									name="reference" 
+									accept="image/png" 
+									class="flex h-10 w-full rounded-md border border-border bg-muted px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+								/>
+							</div>
+						</div>
+						
+						<div class="flex gap-4">
+							<div class="space-y-2 flex-1">
+								@label.Label(label.Props{For: "width"}) {
+									<span>Width</span>
+								}
+								@input.Input(input.Props{
+									ID: "width",
+									Name: "width",
+									Type: input.TypeNumber,
+									Placeholder: "Auto",
+								})
+							</div>
+							<div class="space-y-2 flex-1">
+								@label.Label(label.Props{For: "height"}) {
+									<span>Height</span>
+								}
+								@input.Input(input.Props{
+									ID: "height",
+									Name: "height",
+									Type: input.TypeNumber,
+									Placeholder: "Auto",
+								})
+							</div>
+						</div>
+
+						<div class="space-y-2">
+							@label.Label(label.Props{For: "prompt"}) {
+								<span>Prompt</span>
+							}
+							@input.Input(input.Props{
+								ID: "prompt",
+								Name: "prompt",
+								Placeholder: "A rusty iron longsword lying on the ground",
+								Attributes: templ.Attributes{"required": true},
+							})
+						</div>
+
+						<div class="space-y-2">
+							@label.Label(label.Props{For: "projection"}) {
+								<span>Projection / Perspective</span>
+							}
+							<select name="projection" class="flex h-10 w-full rounded-md border border-border bg-muted px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+								<option value="none">Default (Auto)</option>
+								<option value="isometric">Isometric</option>
+								<option value="oblique">Oblique</option>
+								<option value="top-down">Top-Down</option>
+								<option value="side-scroller">Side-Scroller</option>
+							</select>
+						</div>
+
+						<div class="space-y-2">
+							@label.Label(label.Props{For: "palette"}) {
+								<span>Color Palette Constraints</span>
+							}
+							<select name="palette" class="flex h-10 w-full rounded-md border border-border bg-muted px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+								<option value="reference">Strict Match (Reference Image)</option>
+								<option value="auto">Auto (AI Output)</option>
+							</select>
+						</div>
+
+						@button.Button(button.Props{
+							Type: "submit", 
+							Class: "w-full mt-4 flex items-center justify-center gap-2",
+							Variant: "default",
+						}) {
+							<svg class="animate-spin h-4 w-4 hidden [&.htmx-request]:block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" id="spinner">
+								<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+								<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+							</svg>
+							<span id="gen-btn-text">Generate</span>
+						}
+						</fieldset>
+					</form>
+				}
+			}
+		</aside>
+
+		<!-- Right Column: Generation History -->
+		<section class="w-full lg:w-2/3 flex flex-col gap-4">
+			<h2 class="text-3xl font-heading text-primary tracking-wider">Recent Generations</h2>
+			
+			<div id="generations-grid" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+				for _, gen := range generations {
+					@GenerationCard(gen)
+				}
+			</div>
+		</section>
+	}
+}
+
+templ GenerationCard(gen storage.Generation) {
+	@card.Card(card.Props{Class: "border-border bg-card overflow-hidden flex flex-col group relative aspect-square"}) {
+		
+		<!-- Main Image Area -->
+		<div class="flex-grow flex items-center justify-center bg-black/40 background-pattern p-4 h-full relative">
+			<img src={ fmt.Sprintf("/images/%s", gen.ProcessedImagePath) } class="max-w-full max-h-full pixelated drop-shadow-lg" alt="Processed sprite"/>
+			
+			<!-- Hover Overlay Details -->
+			<div class="absolute inset-0 bg-black/80 flex pt-4 px-4 flex-col opacity-0 group-hover:opacity-100 transition-opacity">
+				<p class="text-xs font-medium text-white line-clamp-3 mb-2" title={ gen.Prompt }>{ gen.Prompt }</p>
+				<div class="flex items-center justify-between mb-4">
+					<p class="text-[10px] text-muted-foreground">{ gen.CreatedAt.Format("Jan 02, 15:04") }</p>
+					if gen.Width > 0 && gen.Height > 0 {
+						<span class="text-[10px] text-muted-foreground bg-black/50 px-1.5 py-0.5 rounded border border-border/50">{ fmt.Sprintf("%dx%d", gen.Width, gen.Height) }</span>
+					}
+				</div>
+				
+				if gen.RefImagePath != "" {
+					<div class="flex items-center gap-2 mb-4">
+						<span class="text-[10px] text-muted-foreground block mb-1">Ref:</span>
+						<div class="w-8 h-8 rounded border border-border/50 bg-black/40 overflow-hidden flex items-center justify-center">
+							<img src={ fmt.Sprintf("/images/%s", gen.RefImagePath) } class="max-w-full max-h-full pixelated" alt="Reference"/>
+						</div>
+					</div>
+				}
+
+				<div class="mt-auto flex flex-row gap-2 pb-4">
+					<a href={ templ.SafeURL(fmt.Sprintf("/images/%s", gen.ProcessedImagePath)) } download class="flex-1 flex flex-col items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 rounded py-2 transition-colors cursor-pointer" title="Download">
+						<i data-lucide="download" class="w-4 h-4 mb-1"></i>
+						<span class="text-[10px] font-medium leading-none">Download</span>
+					</a>
+					<button type="button" 
+						data-prompt={ gen.Prompt }
+						data-ref={ gen.RefImagePath}
+						onclick="reuseGeneration(this.getAttribute('data-prompt'), this.getAttribute('data-ref'))"
+						class="flex-1 flex flex-col items-center justify-center border border-border bg-muted/50 hover:bg-muted text-foreground rounded py-2 transition-colors disabled:opacity-50"
+						title="Retry generation"
+					>
+						<i data-lucide="rotate-cw" class="w-4 h-4 mb-1"></i>
+						<span class="text-[10px] font-medium leading-none">Retry</span>
+					</button>
+					<button type="button" 
+						hx-delete={ fmt.Sprintf("/generation/%d", gen.ID) }
+						hx-target="closest .group"
+						hx-swap="outerHTML"
+						hx-confirm="Delete this generation?"
+						class="flex-1 flex flex-col items-center justify-center border border-destructive/30 bg-destructive/10 hover:bg-destructive text-destructive hover:text-destructive-foreground rounded py-2 transition-colors"
+						title="Delete"
+					>
+						<i data-lucide="trash-2" class="w-4 h-4 mb-1"></i>
+						<span class="text-[10px] font-medium leading-none">Delete</span>
+					</button>
+				</div>
+			</div>
+		</div>
+		
+		<style>
+			.background-pattern {
+				background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.05) 1px, transparent 0);
+				background-size: 8px 8px;
+			}
+		</style>
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "componentsDir": "internal/templates/components",
+  "utilsDir": "internal/templates/utils",
+  "moduleName": "github.com/kelindar/squarely",
+  "jsDir": "assets/js",
+  "jsPublicPath": "/assets/js"
+}
